@@ -556,7 +556,9 @@
 
         /* Custom Segmented Control for Income/Expense Selection */
         .type-selector {
-            display: flex;
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 6px;
             background: rgba(15, 23, 42, 0.6);
             padding: 4px;
             border-radius: 10px;
@@ -565,12 +567,12 @@
         }
 
         .type-option {
-            flex: 1;
             text-align: center;
-            padding: 10px;
+            padding: 10px 8px;
             border-radius: 8px;
             cursor: pointer;
             font-weight: 700;
+            font-size: 0.9rem;
             transition: all 0.3s ease;
             user-select: none;
         }
@@ -603,6 +605,16 @@
             background-color: var(--accent-primary);
             color: white;
             box-shadow: 0 4px 12px rgba(0, 217, 255, 0.25);
+        }
+
+        .type-option.return-opt {
+            color: var(--text-muted);
+        }
+
+        .type-option.return-opt.selected {
+            background-color: #f59e0b;
+            color: #0f172a;
+            box-shadow: 0 4px 12px rgba(245, 158, 11, 0.3);
         }
 
         /* Buttons styling */
@@ -912,6 +924,12 @@
             background-color: rgba(0, 217, 255, 0.12);
             color: var(--accent-primary);
             border: 1px solid rgba(0, 217, 255, 0.3);
+        }
+
+        .badge-return {
+            background-color: rgba(245, 158, 11, 0.15);
+            color: #f59e0b;
+            border: 1px solid rgba(245, 158, 11, 0.35);
         }
 
         /* Settings View Panels Grid */
@@ -1648,6 +1666,7 @@
                             <div class="type-option income-opt selected" onclick="setEntryType('income')">Invest</div>
                             <div class="type-option expense-opt" onclick="setEntryType('expense')">Expense</div>
                             <div class="type-option transfer-opt" onclick="setEntryType('transfer')">Transfer</div>
+                            <div class="type-option return-opt" onclick="setEntryType('investment_return')">Investment Return</div>
                         </div>
                         <input type="hidden" id="entry-type" value="income">
 
@@ -1657,7 +1676,7 @@
                         </div>
 
                         <div class="form-group" id="source-group">
-                            <label class="form-label" for="entry-source">Investment Source</label>
+                            <label class="form-label" id="entry-source-label" for="entry-source">Investment Source</label>
                             <select id="entry-source" class="input-control">
                                 <!-- Dynamically filled -->
                             </select>
@@ -1753,6 +1772,7 @@
                             <select id="filter-type" class="input-control" style="padding: 8px 12px;" onchange="renderAll()">
                                 <option value="all">All Transactions</option>
                                 <option value="income">Investments Only</option>
+                                <option value="investment_return">Investment Returns Only</option>
                                 <option value="expense">Expense Only</option>
                                 <option value="transfer">Transfers Only</option>
                             </select>
@@ -1996,6 +2016,7 @@
                 <div class="type-option income-opt" id="edit-opt-income" onclick="setEditEntryType('income')">Invest</div>
                 <div class="type-option expense-opt" id="edit-opt-expense" onclick="setEditEntryType('expense')">Expense</div>
                 <div class="type-option transfer-opt" id="edit-opt-transfer" onclick="setEditEntryType('transfer')">Transfer</div>
+                <div class="type-option return-opt" id="edit-opt-return" onclick="setEditEntryType('investment_return')">Investment Return</div>
             </div>
             <input type="hidden" id="edit-entry-type" value="income">
 
@@ -2005,7 +2026,7 @@
             </div>
 
             <div class="form-group" id="edit-source-group">
-                <label class="form-label" for="edit-entry-source">Investment Source / Individual</label>
+                <label class="form-label" id="edit-entry-source-label" for="edit-entry-source">Investment Source / Individual</label>
                 <select id="edit-entry-source" class="input-control">
                     <!-- Populated dynamically -->
                 </select>
@@ -2428,7 +2449,9 @@
         const incomeOpt = document.querySelector('.type-option.income-opt');
         const expenseOpt = document.querySelector('.type-option.expense-opt');
         const transferOpt = document.querySelector('.type-option.transfer-opt');
+        const returnOpt = document.querySelector('.type-option.return-opt');
         const sourceGroup = document.getElementById('source-group');
+        const sourceLabel = document.getElementById('entry-source-label');
         const sectorGroup = document.getElementById('sector-group');
         const transferGroup = document.getElementById('transfer-group');
         const accountGroup = document.getElementById('account-group');
@@ -2436,10 +2459,15 @@
         const transferFrom = document.getElementById('entry-transfer-from');
         const transferTo = document.getElementById('entry-transfer-to');
 
+        const isInvestorType = type === 'income' || type === 'investment_return';
         incomeOpt.classList.toggle('selected', type === 'income');
         expenseOpt.classList.toggle('selected', type === 'expense');
         transferOpt.classList.toggle('selected', type === 'transfer');
-        sourceGroup.style.display = type === 'income' ? 'block' : 'none';
+        if (returnOpt) returnOpt.classList.toggle('selected', type === 'investment_return');
+        sourceGroup.style.display = isInvestorType ? 'block' : 'none';
+        if (sourceLabel) {
+            sourceLabel.textContent = type === 'investment_return' ? 'Return To (Investor)' : 'Investment Source';
+        }
         sectorGroup.style.display = type === 'expense' ? 'block' : 'none';
         transferGroup.style.display = type === 'transfer' ? 'block' : 'none';
         accountGroup.style.display = type === 'transfer' ? 'none' : 'block';
@@ -2461,7 +2489,7 @@
         const notes = document.getElementById('entry-notes').value.trim();
         
         let category = '';
-        if (type === 'income') {
+        if (type === 'income' || type === 'investment_return') {
             category = canonicalizeShareholderName(document.getElementById('entry-source').value);
         } else if (type === 'expense') {
             category = document.getElementById('entry-sector').value;
@@ -2630,8 +2658,9 @@
         const unmatchedEntries = {};
 
         (ledgerState.entries || []).forEach(e => {
-            if (e.type === 'income') {
-                const amt = Number(e.amount) || 0;
+            if (e.type === 'income' || e.type === 'investment_return') {
+                const rawAmt = Number(e.amount) || 0;
+                const amt = e.type === 'investment_return' ? -rawAmt : rawAmt;
                 totalDeposited += amt;
                 const catNorm = normalizeName(e.category);
                 // Try exact normalized match first
@@ -2839,7 +2868,7 @@
 
         if (entryUpdates.length > 0) {
             ledgerState.entries.forEach(entry => {
-                if (entry.type === 'income') {
+                if (entry.type === 'income' || entry.type === 'investment_return') {
                     entry.category = canonicalizeShareholderName(entry.category);
                 }
             });
@@ -2855,7 +2884,7 @@
     async function autoFixMismatchedEntries() {
         const toFix = [];
         (ledgerState.entries || []).forEach(e => {
-            if (e.type !== 'income') return;
+            if (e.type !== 'income' && e.type !== 'investment_return') return;
             const catNorm = normName(e.category);
             const shNormMap = {};
             SHAREHOLDERS.forEach(sh => { shNormMap[normName(sh.name)] = sh.name; });
@@ -2913,7 +2942,7 @@
             opt.value = sh.name;
             opt.textContent = sh.name + ' (শেয়ারহোল্ডার)';
             // Select if entry category matches this shareholder (even if spellings differ)
-            if (entry.type === 'income' && entry.category &&
+            if ((entry.type === 'income' || entry.type === 'investment_return') && entry.category &&
                 (normName(entry.category) === normName(sh.name) ||
                  findBestShareholder(entry.category) === sh.name)) {
                 opt.selected = true;
@@ -2927,7 +2956,7 @@
             const opt = document.createElement('option');
             opt.value = src;
             opt.textContent = src;
-            if (entry.type === 'income' && entry.category &&
+            if ((entry.type === 'income' || entry.type === 'investment_return') && entry.category &&
                 normName(entry.category) === normName(src)) {
                 opt.selected = true;
             }
@@ -2979,12 +3008,19 @@
         const incomeOpt = document.getElementById('edit-opt-income');
         const expenseOpt = document.getElementById('edit-opt-expense');
         const transferOpt = document.getElementById('edit-opt-transfer');
+        const returnOpt = document.getElementById('edit-opt-return');
+        const editSourceLabel = document.getElementById('edit-entry-source-label');
+        const isInvestorType = type === 'income' || type === 'investment_return';
 
         incomeOpt.classList.toggle('selected', type === 'income');
         expenseOpt.classList.toggle('selected', type === 'expense');
         transferOpt.classList.toggle('selected', type === 'transfer');
+        if (returnOpt) returnOpt.classList.toggle('selected', type === 'investment_return');
 
-        document.getElementById('edit-source-group').style.display = type === 'income' ? 'block' : 'none';
+        document.getElementById('edit-source-group').style.display = isInvestorType ? 'block' : 'none';
+        if (editSourceLabel) {
+            editSourceLabel.textContent = type === 'investment_return' ? 'Return To (Investor)' : 'Investment Source / Individual';
+        }
         document.getElementById('edit-sector-group').style.display = type === 'expense' ? 'block' : 'none';
         document.getElementById('edit-transfer-group').style.display = type === 'transfer' ? 'block' : 'none';
         document.getElementById('edit-account-group').style.display = type === 'transfer' ? 'none' : 'block';
@@ -3035,7 +3071,7 @@
         const notes = document.getElementById('edit-entry-notes').value.trim() || 'No description';
 
         let category = '';
-        if (type === 'income') {
+        if (type === 'income' || type === 'investment_return') {
             category = canonicalizeShareholderName(document.getElementById('edit-entry-source').value);
         } else if (type === 'expense') {
             category = document.getElementById('edit-entry-sector').value;
@@ -3099,7 +3135,7 @@
         const unmatchedIncome = {};
         let hasAutoFixable = false;
         (ledgerState.entries || []).forEach(e => {
-            if (e.type !== 'income') return;
+            if (e.type !== 'income' && e.type !== 'investment_return') return;
             const catNorm = normName(e.category);
             if (!shNormMap[catNorm]) {
                 const label = (e.category || '(blank)').trim();
@@ -3137,7 +3173,7 @@
 
         // ── GUARD 5: Entries with blank/null category ─────
         const blankCatCount = (ledgerState.entries || []).filter(
-            e => e.type === 'income' && (!e.category || !e.category.trim())
+            e => (e.type === 'income' || e.type === 'investment_return') && (!e.category || !e.category.trim())
         ).length;
         if (blankCatCount > 0) {
             issues.push(
@@ -3262,7 +3298,7 @@
             SHAREHOLDERS.forEach(sh => personSet.add(sh.name));
             (ledgerState.sources || []).forEach(s => { if (s && s.trim()) personSet.add(s.trim()); });
             (ledgerState.entries || []).forEach(e => {
-                if (e.type === 'income' && e.category && e.category.trim()) {
+                if ((e.type === 'income' || e.type === 'investment_return') && e.category && e.category.trim()) {
                     personSet.add(e.category.trim());
                 }
             });
@@ -3304,6 +3340,13 @@
                 totalIncome += amount;
                 if (accountBalances[entry.account] !== undefined) {
                     accountBalances[entry.account] += amount;
+                } else {
+                    unconfiguredAccounts.add(entry.account || '(blank)');
+                }
+            } else if (entry.type === 'investment_return') {
+                totalIncome -= amount;
+                if (accountBalances[entry.account] !== undefined) {
+                    accountBalances[entry.account] -= amount;
                 } else {
                     unconfiguredAccounts.add(entry.account || '(blank)');
                 }
@@ -3437,13 +3480,20 @@
                 summaryBanner.style.display = 'flex';
                 document.getElementById('individual-name-display').textContent = filterPerson;
                 let indIncome = 0;
+                let indReturn = 0;
                 let indExpense = 0;
                 filteredEntries.forEach(e => {
                     if (e.type === 'income') indIncome += e.amount;
+                    else if (e.type === 'investment_return') indReturn += e.amount;
                     else if (e.type === 'expense') indExpense += e.amount;
                 });
+                const indNetInvested = indIncome - indReturn;
                 const count = filteredEntries.length;
-                let statsText = `(${count} transaction${count === 1 ? '' : 's'}) — Total Invested: +${indIncome.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳`;
+                const netSign = indNetInvested >= 0 ? '+' : '';
+                let statsText = `(${count} transaction${count === 1 ? '' : 's'}) — Net Invested: ${netSign}${indNetInvested.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳`;
+                if (indReturn > 0) {
+                    statsText += ` (Invested: +${indIncome.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳ | Returned: -${indReturn.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳)`;
+                }
                 if (indExpense > 0) {
                     statsText += ` | Total Expense: -${indExpense.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳`;
                 }
@@ -3468,14 +3518,14 @@
 
         // Helper to generate a single table row
         function generateRowHTML(entry) {
-            const badgeClass = entry.type === 'income' ? 'badge-income' : entry.type === 'expense' ? 'badge-expense' : 'badge-transfer';
-            const badgeText = entry.type === 'income' ? 'Invest' : entry.type === 'expense' ? 'Expense' : 'Transfer';
-            const amountColor = entry.type === 'income' ? 'var(--accent-success)' : entry.type === 'expense' ? 'var(--accent-danger)' : 'var(--accent-primary)';
-            const prefix = entry.type === 'income' ? '+' : entry.type === 'expense' ? '-' : '';
+            const badgeClass = entry.type === 'income' ? 'badge-income' : entry.type === 'investment_return' ? 'badge-return' : entry.type === 'expense' ? 'badge-expense' : 'badge-transfer';
+            const badgeText = entry.type === 'income' ? 'Invest' : entry.type === 'investment_return' ? 'Inv. Return' : entry.type === 'expense' ? 'Expense' : 'Transfer';
+            const amountColor = entry.type === 'income' ? 'var(--accent-success)' : entry.type === 'investment_return' ? '#f59e0b' : entry.type === 'expense' ? 'var(--accent-danger)' : 'var(--accent-primary)';
+            const prefix = entry.type === 'income' ? '+' : (entry.type === 'expense' || entry.type === 'investment_return') ? '-' : '';
             const accountDisplay = entry.type === 'transfer' ? `${entry.account} → ${entry.transfer_account}` : entry.account;
 
             const safeCategory = (entry.category || '').replace(/'/g, "\\'");
-            const isClickablePerson = entry.type === 'income' && entry.category;
+            const isClickablePerson = (entry.type === 'income' || entry.type === 'investment_return') && entry.category;
             const categoryHTML = isClickablePerson ? `
                 <span 
                     style="cursor: pointer; color: var(--accent-primary); text-decoration: underline dotted; text-underline-offset: 3px;" 
@@ -3511,14 +3561,16 @@
 
         // Totals calculation
         let totalIncome = 0;
+        let totalReturn = 0;
         let totalExpense = 0;
         let totalTransfers = 0;
         filteredEntries.forEach(entry => {
             if (entry.type === 'income') totalIncome += entry.amount;
+            else if (entry.type === 'investment_return') totalReturn += entry.amount;
             else if (entry.type === 'expense') totalExpense += entry.amount;
             else if (entry.type === 'transfer') totalTransfers += entry.amount;
         });
-        const netAmount = totalIncome - totalExpense;
+        const netAmount = totalIncome - totalReturn - totalExpense;
 
         if (currentLedgerView === 'standard') {
             // 1. STANDARD CHRONOLOGICAL VIEW
@@ -3534,8 +3586,9 @@
                 tbody.innerHTML += generateRowHTML(entry);
             });
         } else {
-            // 2. GROUPED VIEW: Deposits by Person -> Expenses All Together -> Grand Total
+            // 2. GROUPED VIEW: Deposits by Person -> Investment Returns -> Expenses All Together -> Grand Total
             const incomes = filteredEntries.filter(e => e.type === 'income');
+            const returns = filteredEntries.filter(e => e.type === 'investment_return');
             const expenses = filteredEntries.filter(e => e.type === 'expense');
             const transfers = filteredEntries.filter(e => e.type === 'transfer');
 
@@ -3619,6 +3672,41 @@
                 }
             }
 
+            // Investment Returns (if any)
+            if (returns.length > 0) {
+                tbody.innerHTML += `
+                    <tr class="grouped-expense-header" style="border-top: 2px solid #f59e0b; background: rgba(245, 158, 11, 0.08);">
+                        <td colspan="7">
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;">
+                                <span>
+                                    <i class="fa-solid fa-rotate-left" style="color: #f59e0b; margin-right: 8px;"></i>
+                                    <strong>Investment Returns</strong>
+                                </span>
+                                <span style="color: #f59e0b; font-weight: 700; font-family: var(--font-display);">
+                                    Total Returned: -${totalReturn.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳
+                                </span>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+                returns.forEach(entry => {
+                    tbody.innerHTML += generateRowHTML(entry);
+                });
+                tbody.innerHTML += `
+                    <tr class="grouped-subtotal-row">
+                        <td colspan="4" style="text-align: right; font-weight: 700; font-size: 0.95rem;">
+                            <i class="fa-solid fa-rotate-left" style="color: #f59e0b; margin-right: 6px;"></i> TOTAL INVESTMENT RETURNS:
+                        </td>
+                        <td style="color: #f59e0b; font-weight: 700; font-size: 1rem; white-space: nowrap;">
+                            -${totalReturn.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳
+                        </td>
+                        <td colspan="2" style="font-size: 0.85rem; color: var(--text-muted);">
+                            (${returns.length} return${returns.length === 1 ? '' : 's'})
+                        </td>
+                    </tr>
+                `;
+            }
+
             // All expenses grouped together
             if (expenses.length > 0) {
                 tbody.innerHTML += `
@@ -3683,6 +3771,7 @@
         const tfoot = document.getElementById('ledger-tfoot');
         let totalHTML = '';
         const incomeStr = `+${totalIncome.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳`;
+        const returnStr = `-${totalReturn.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳`;
         const expenseStr = `-${totalExpense.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ৳`;
         const netPrefix = netAmount >= 0 ? '+' : '';
         const netColor = netAmount >= 0 ? 'var(--accent-success)' : 'var(--accent-danger)';
@@ -3717,6 +3806,14 @@
                     <td colspan="2"></td>
                 </tr>
             `;
+        } else if (filterType === 'investment_return') {
+            totalHTML = `
+                <tr style="border-top: 2px solid var(--border-color); background: rgba(245, 158, 11, 0.05);">
+                    <td colspan="4" style="text-align: right; font-weight: bold; font-size: 0.95rem;">Total Investment Returns:</td>
+                    <td style="color: #f59e0b; font-weight: bold; font-size: 0.95rem; white-space: nowrap;">${returnStr}</td>
+                    <td colspan="2"></td>
+                </tr>
+            `;
         } else if (filterType === 'expense') {
             totalHTML = `
                 <tr style="border-top: 2px solid var(--border-color); background: rgba(239, 68, 68, 0.05);">
@@ -3731,6 +3828,7 @@
                 <tr style="border-top: 2px solid var(--border-color); background: rgba(255, 255, 255, 0.02);">
                     <td colspan="4" style="text-align: right; font-weight: 700; font-size: 0.9rem; line-height: 1.8;">
                         <span class="print-income" style="color: var(--accent-success); margin-right: 15px;">Total Deposits: ${incomeStr}</span>
+                        ${totalReturn > 0 ? `<span style="color: #f59e0b; margin-right: 15px;">Inv. Return: ${returnStr}</span>` : ''}
                         <span class="print-expense" style="color: var(--accent-danger); margin-right: 15px;">Total Expense: ${expenseStr}</span>
                         <span style="color: var(--text-main);">Net Total Amount:</span>
                     </td>
@@ -3802,12 +3900,12 @@
         if (transactionOrder === 'latest-first') statementEntries.reverse();
         statementEntries.forEach(entry => {
             const date = entry.date || '';
-            const type = entry.type === 'income' ? 'Invest' : entry.type === 'expense' ? 'Expense' : 'Transfer';
+            const type = entry.type === 'income' ? 'Invest' : entry.type === 'investment_return' ? 'Investment Return' : entry.type === 'expense' ? 'Expense' : 'Transfer';
             const sourceOrSector = (entry.category || '').replace(/"/g, '""');
             const account = entry.type === 'transfer' ? `${entry.account} -> ${entry.transfer_account}` : (entry.account || '');
             const amount = entry.amount || 0;
             if (entry.type === 'income') totalAmount += amount;
-            else if (entry.type === 'expense') totalAmount -= amount;
+            else if (entry.type === 'expense' || entry.type === 'investment_return') totalAmount -= amount;
             const description = (entry.notes || '').replace(/"/g, '""');
 
             csvContent += `"${date}","${type}","${sourceOrSector}","${account}",${amount},"${description}"\n`;
@@ -3833,6 +3931,8 @@
         let filteredEntries = ledgerState.entries;
         if (typeFilter === 'income') {
             filteredEntries = ledgerState.entries.filter(e => e.type === 'income');
+        } else if (typeFilter === 'investment_return') {
+            filteredEntries = ledgerState.entries.filter(e => e.type === 'investment_return');
         } else if (typeFilter === 'expense') {
             filteredEntries = ledgerState.entries.filter(e => e.type === 'expense');
         } else if (typeFilter === 'transfer') {
@@ -3866,12 +3966,12 @@
         if (transactionOrder === 'latest-first') exportEntries.reverse();
         exportEntries.forEach(entry => {
             const date = entry.date || '';
-            const type = entry.type === 'income' ? 'Invest' : entry.type === 'expense' ? 'Expense' : 'Transfer';
+            const type = entry.type === 'income' ? 'Invest' : entry.type === 'investment_return' ? 'Investment Return' : entry.type === 'expense' ? 'Expense' : 'Transfer';
             const sourceOrSector = entry.category || '';
             const account = entry.type === 'transfer' ? `${entry.account} -> ${entry.transfer_account}` : entry.account || '';
             const amount = entry.amount || 0;
             if (entry.type === 'income') runningNet += amount;
-            else if (entry.type === 'expense') runningNet -= amount;
+            else if (entry.type === 'expense' || entry.type === 'investment_return') runningNet -= amount;
             const description = (entry.notes || '').replace(/"/g, '""');
 
             csvContent += `"${date}","${type}","${sourceOrSector}","${account}",${amount},"${description}"\n`;
@@ -3902,6 +4002,7 @@
 
         const depositsByPerson = {};
         let totalDeposits = 0;
+        let totalReturns = 0;
         let totalExpenses = 0;
 
         ledgerState.entries.forEach(entry => {
@@ -3909,6 +4010,10 @@
                 const person = (entry.category || 'Other').trim();
                 depositsByPerson[person] = (depositsByPerson[person] || 0) + Number(entry.amount);
                 totalDeposits += Number(entry.amount);
+            } else if (entry.type === 'investment_return') {
+                const person = (entry.category || 'Other').trim();
+                depositsByPerson[person] = (depositsByPerson[person] || 0) - Number(entry.amount);
+                totalReturns += Number(entry.amount);
             } else if (entry.type === 'expense') {
                 totalExpenses += Number(entry.amount);
             }
@@ -3923,7 +4028,7 @@
             });
             csvContent += `"${sh.name}","${sh.shares} Share(s)","${sh.percentage}%","${deposited.toFixed(2)}"\n`;
         });
-        csvContent += `Total Shares: ${TOTAL_SHARES} (100%),,,${totalDeposits.toFixed(2)}\n\n`;
+        csvContent += `Total Shares: ${TOTAL_SHARES} (100%),,,${(totalDeposits - totalReturns).toFixed(2)}\n\n`;
 
         // 2. Deposits grouped by person
         csvContent += "=== DEPOSITS / INVESTMENTS BY INDIVIDUAL ===\n";
@@ -3953,6 +4058,17 @@
 
         csvContent += `\nTOTAL ALL DEPOSITS / INVESTMENTS,,,,${totalDeposits.toFixed(2)}\n\n`;
 
+        // 2b. Investment Returns (if any)
+        const returnEntries = ledgerState.entries.filter(e => e.type === 'investment_return');
+        if (returnEntries.length > 0) {
+            csvContent += "=== INVESTMENT RETURNS ===\n";
+            csvContent += "Date,Type,Investor,Account,Amount,Description\n";
+            returnEntries.forEach(entry => {
+                csvContent += `"${entry.date || ''}","Investment Return","${(entry.category || '').replace(/"/g, '""')}","${(entry.account || '').replace(/"/g, '""')}",-${entry.amount},"${(entry.notes || '').replace(/"/g, '""')}"\n`;
+            });
+            csvContent += `TOTAL INVESTMENT RETURNS,,,,-${totalReturns.toFixed(2)}\n\n`;
+        }
+
         // 3. Expenses grouped together
         csvContent += "=== EXPENSES (ALL SECTORS) ===\n";
         csvContent += "Date,Type,Sector,Account,Amount,Description\n";
@@ -3976,10 +4092,13 @@
         }
 
         // 5. Grand Total Summary
-        const netTotal = totalDeposits - totalExpenses;
+        const netTotal = totalDeposits - totalReturns - totalExpenses;
         const netPrefix = netTotal >= 0 ? '+' : '';
         csvContent += "=== GRAND TOTAL AMOUNT ===\n";
         csvContent += `Total Deposits / Investments,,,,+${totalDeposits.toFixed(2)}\n`;
+        if (totalReturns > 0) {
+            csvContent += `Total Investment Returns,,,,-${totalReturns.toFixed(2)}\n`;
+        }
         csvContent += `Total Expenses,,,,-${totalExpenses.toFixed(2)}\n`;
         csvContent += `Net Total Balance / Amount,,,,${netPrefix}${netTotal.toFixed(2)}\n`;
 
@@ -4048,6 +4167,8 @@
             subTitle = 'Grouped Ledger Statement (Individual Deposits & Expenses)';
         } else if (filterType === 'income') {
             subTitle = 'Investments & Deposits Statement';
+        } else if (filterType === 'investment_return') {
+            subTitle = 'Investment Returns Statement';
         } else if (filterType === 'expense') {
             subTitle = 'Expenses Statement';
         }
@@ -4060,6 +4181,9 @@
                 if (e.type === 'income' && e.category) {
                     const k = normName(e.category);
                     totalsByName[k] = (totalsByName[k] || 0) + Number(e.amount);
+                } else if (e.type === 'investment_return' && e.category) {
+                    const k = normName(e.category);
+                    totalsByName[k] = (totalsByName[k] || 0) - Number(e.amount);
                 }
             });
             let shRows = '';
@@ -4129,10 +4253,11 @@
             const balanceRows = [];
             chronologicalEntries.forEach((entry) => {
                 const isExpense = entry.type === 'expense';
+                const isReturn = entry.type === 'investment_return';
                 const isIncome = entry.type === 'income';
                 const isTransfer = entry.type === 'transfer';
 
-                const debit = isExpense ? Number(entry.amount) : 0;
+                const debit = (isExpense || isReturn) ? Number(entry.amount) : 0;
                 const credit = isIncome ? Number(entry.amount) : 0;
                 runningBalance += (credit - debit);
                 totalDebit += debit;
@@ -4171,8 +4296,9 @@
                 : balanceRows
             ).join('');
         } else {
-            // Grouped Mode: Deposits by Person, Expenses grouped, Transfers grouped
+            // Grouped Mode: Deposits by Person, Investment Returns, Expenses grouped, Transfers grouped
             const incomes = filteredEntries.filter(e => e.type === 'income');
+            const returns = filteredEntries.filter(e => e.type === 'investment_return');
             const expenses = filteredEntries.filter(e => e.type === 'expense');
             const transfers = filteredEntries.filter(e => e.type === 'transfer');
 
@@ -4261,6 +4387,50 @@
                         </tr>
                     `;
                 }
+            }
+
+            if (returns.length > 0) {
+                const retTotal = returns.reduce((s, e) => s + Number(e.amount), 0);
+                totalDebit += retTotal;
+
+                rowsHTML += `
+                    <tr class="print-group-header" style="border-top: 2px solid #f59e0b; background: #fffbeb;">
+                        <td colspan="7">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <span style="color: #b45309;"><strong>Investment Returns</strong></span>
+                                <span style="color: #d97706; font-weight: 700;">Total Returned: -${retTotal.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ৳</span>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+
+                returns.forEach(entry => {
+                    const payType = (entry.account || '').toUpperCase();
+                    rowsHTML += `
+                        <tr>
+                            <td style="white-space: nowrap; text-align: center; color: #475569;">${entry.date || ''}</td>
+                            <td style="color: #0f172a; font-weight: 600;">${entry.category || 'Investment Return'}</td>
+                            <td style="color: #334155; font-weight: 600; font-size: 8pt;">${payType}</td>
+                            <td class="print-debit-val">${Number(entry.amount).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
+                            <td></td>
+                            <td class="print-bal-cell">
+                                <div class="print-bal-due">Due</div>
+                                <div class="print-bal-num due">${Number(entry.amount).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</div>
+                            </td>
+                            <td style="color: #475569; font-size: 8pt;">${entry.notes || ''}</td>
+                        </tr>
+                    `;
+                });
+
+                rowsHTML += `
+                    <tr class="print-group-subtotal" style="background: #fffbeb;">
+                        <td colspan="3" style="text-align: right; color: #b45309; font-weight: 700;">TOTAL INVESTMENT RETURNS:</td>
+                        <td class="print-debit-val" style="font-weight: 700;">-${retTotal.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>
+                        <td></td>
+                        <td></td>
+                        <td style="color: #64748b; font-size: 7.5pt; font-style: italic;">(${returns.length} return${returns.length === 1 ? '' : 's'})</td>
+                    </tr>
+                `;
             }
 
             if (expenses.length > 0) {
@@ -4485,6 +4655,8 @@
         ledgerState.entries.forEach(entry => {
             if (entry.type === 'income') {
                 totalIncome += entry.amount;
+            } else if (entry.type === 'investment_return') {
+                totalIncome -= entry.amount;
             } else if (entry.type === 'expense') {
                 totalExpense += entry.amount;
                 if (expenseCategoryTotals[entry.category] !== undefined) {

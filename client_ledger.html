@@ -3532,32 +3532,45 @@
         // Shareholders summary card (top)
         let shTableHTML = '';
         if (filterPerson === 'all' && typeof SHAREHOLDERS !== 'undefined' && SHAREHOLDERS.length > 0) {
-            const totalsByName = {};
+            const depositsByName = {};
+            const returnsByName = {};
+            let hasAnyReturns = false;
             ledgerState.entries.forEach(e => {
                 if (e.type === 'income' && e.category) {
                     const k = normName(e.category);
-                    totalsByName[k] = (totalsByName[k] || 0) + Number(e.amount);
+                    depositsByName[k] = (depositsByName[k] || 0) + Number(e.amount);
                 } else if (e.type === 'investment_return' && e.category) {
                     const k = normName(e.category);
-                    totalsByName[k] = (totalsByName[k] || 0) - Number(e.amount);
+                    returnsByName[k] = (returnsByName[k] || 0) + Number(e.amount);
+                    hasAnyReturns = true;
                 }
             });
             let shRows = '';
             let sumShares = 0;
             let sumPct = 0;
-            let sumDep = 0;
+            let sumGrossDep = 0;
+            let sumRet = 0;
+            let sumNetDep = 0;
             SHAREHOLDERS.forEach(sh => {
                 const k = normName(sh.name);
-                const dep = totalsByName[k] || 0;
+                const grossDep = depositsByName[k] || 0;
+                const ret = returnsByName[k] || 0;
+                const netDep = grossDep - ret;
                 sumShares += sh.shares;
                 sumPct += sh.percentage;
-                sumDep += dep;
+                sumGrossDep += grossDep;
+                sumRet += ret;
+                sumNetDep += netDep;
                 shRows += `
                     <tr>
                         <td style="font-weight: 600;">${sh.name}</td>
                         <td style="text-align: center;">${sh.shares}</td>
                         <td style="text-align: center;">${sh.percentage}%</td>
-                        <td style="text-align: right; color: #16a34a; font-weight: 600;">+${dep.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ৳</td>
+                        ${hasAnyReturns ? `
+                        <td style="text-align: right; color: #16a34a; font-weight: 600;">+${grossDep.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ৳</td>
+                        <td style="text-align: right; color: #d97706; font-weight: 600;">${ret > 0 ? '-' + ret.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 }) + ' ৳' : '-'}</td>
+                        ` : ''}
+                        <td style="text-align: right; color: #16a34a; font-weight: 700;">+${netDep.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ৳</td>
                     </tr>
                 `;
             });
@@ -3571,9 +3584,15 @@
                         <thead>
                             <tr>
                                 <th style="text-align: left;">Shareholder Name</th>
-                                <th style="text-align: center; width: 60px;">Shares</th>
-                                <th style="text-align: center; width: 80px;">Ownership</th>
+                                <th style="text-align: center; width: 55px;">Shares</th>
+                                <th style="text-align: center; width: 70px;">Ownership</th>
+                                ${hasAnyReturns ? `
+                                <th style="text-align: right; width: 110px;">Deposited</th>
+                                <th style="text-align: right; width: 100px;">Returned</th>
+                                <th style="text-align: right; width: 115px;">Net Invested</th>
+                                ` : `
                                 <th style="text-align: right; width: 130px;">Total Deposited</th>
+                                `}
                             </tr>
                         </thead>
                         <tbody>
@@ -3582,7 +3601,11 @@
                                 <td>Total Shares</td>
                                 <td style="text-align: center;">${sumShares}</td>
                                 <td style="text-align: center;">${sumPct}%</td>
-                                <td style="text-align: right; color: #16a34a;">+${sumDep.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ৳</td>
+                                ${hasAnyReturns ? `
+                                <td style="text-align: right; color: #16a34a;">+${sumGrossDep.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ৳</td>
+                                <td style="text-align: right; color: #d97706;">-${sumRet.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ৳</td>
+                                ` : ''}
+                                <td style="text-align: right; color: #16a34a;">+${sumNetDep.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ৳</td>
                             </tr>
                         </tbody>
                     </table>
@@ -3632,10 +3655,14 @@
                     ? `<td class="print-credit-val">${credit.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</td>`
                     : `<td></td>`;
 
+                const particularsLabel = isReturn
+                    ? `${entry.category || 'N/A'} <span style="font-size: 7.5pt; color: #d97706; font-weight: 700;">(Inv. Return)</span>`
+                    : (entry.category || 'N/A');
+
                 balanceRows.push(`
                     <tr>
                         <td style="white-space: nowrap; text-align: center; color: #475569;">${entry.date || ''}</td>
-                        <td style="font-weight: 600; color: #0f172a;">${entry.category || 'N/A'}</td>
+                        <td style="font-weight: 600; color: #0f172a;">${particularsLabel}</td>
                         <td style="color: #334155; font-weight: 600; font-size: 8pt;">${payType}</td>
                         ${debitDisplay}
                         ${creditDisplay}
